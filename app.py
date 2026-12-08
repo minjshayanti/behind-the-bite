@@ -1,3 +1,35 @@
+import streamlit as st
+import pandas as pd
+import altair as alt
+from pathlib import Path
+
+st.set_page_config(page_title='Behind the Bite', page_icon='🌱', layout='wide')
+ROOT = Path(__file__).parent
+GREEN = '#287D5A'
+FILES = {'Protein shakes': ('foodintel_shakes_products.csv','foodintel_shakes_ingredients.csv','foodintel_shakes_similarity.csv'), 'Plant-based burgers': ('foodintel_processed_products.csv','foodintel_ingredient_summary.csv','foodintel_similarity_matrix.csv')}
+NUT = {'protein_g':'Protein (g)','fat_g':'Total fat (g)','carbs_g':'Carbohydrates (g)','calories_kcal':'Energy (kcal)','sugar_g':'Sugar (g)','fiber_g':'Fiber (g)','sodium_mg':'Sodium (mg)','saturated_fat_g':'Saturated fat (g)','protein_efficiency':'Protein per 100 kcal (g)'}
+PAGES = ['Overview','Product Explorer','Competitive Benchmarking','Market Positioning','Innovation Insights','Methodology']
+st.markdown('''<style>.block-container{padding-top:2rem;max-width:1400px}[data-testid="stMetric"]{background:rgba(40,125,90,.07);border:1px solid rgba(40,125,90,.18);padding:16px;border-radius:12px}.hero{background:#183F32;color:#fff;padding:32px;border-radius:18px;margin-bottom:20px}.hero h1{color:#fff;margin:8px 0;font-size:2.4rem}.hero p{color:#dcebdd;margin:0}.hero small{color:#b9d5bd;letter-spacing:2px}</style>''',unsafe_allow_html=True)
+
+@st.cache_data
+def load(category):
+    a,b,c=FILES[category]
+    d=pd.read_csv(ROOT/a,dtype={'fdcId':str,'gtinUpc':str})
+    i=pd.read_csv(ROOT/b,index_col=0)
+    s=pd.read_csv(ROOT/c,index_col=0)
+    s.index=s.index.astype(str); s.columns=s.columns.astype(str)
+    for k in NUT:
+        if k in d: d[k]=pd.to_numeric(d[k],errors='coerce')
+    if 'protein_efficiency' not in d:
+        d['protein_efficiency']=100*d.protein_g/d.calories_kcal.where(d.calories_kcal>0)
+    d['brandOwner']=d.brandOwner.fillna('Unknown owner')
+    d['description']=d.description.fillna('Unnamed product')
+    if not d.fdcId.is_unique or set(d.fdcId)!=set(s.index) or set(d.fdcId)!=set(s.columns):
+        raise ValueError('Product identifiers and similarity matrix do not align.')
+    return d,i,s
+
+def human(x): return str(x).replace('_',' ').capitalize()
+def fmt(x): return 'Not reported' if pd.isna(x) else f'{x:,.2f}'.rstrip('0').rstrip('.')
 def table(d): st.dataframe(d,use_container_width=True,hide_index=True)
 def download(d,name): st.download_button('Download CSV',d.to_csv(index=False).encode(),name,'text/csv')
 def go(page): st.session_state.nav=page
